@@ -1,42 +1,29 @@
-# fly.toml file generated for opentrust on 2022-08-12T17:39:48+02:00
-
 app = "opentrust"
+primary_region = "fra"
 kill_signal = "SIGINT"
-kill_timeout = 5
-processes = []
+kill_timeout = "10s"
 
 [env]
-  BACKEND_PORT = "8081"
-  HOST = "https://opentrust.fly.dev"
-  SCOPES = "read_orders"
+  PORT = "8081"
+  SHOPIFY_APP_URL = "https://opentrust.fly.dev"
   SHOPIFY_API_KEY = "b0247a12648c1d4b28b3d3473c7c9595"
+  SCOPES = "read_orders"
 
-[experimental]
-  allowed_public_ports = []
-  auto_rollback = true
-
-[[services]]
-  http_checks = []
+# The static outbound IP allowed by Shopify belongs to this region: keep the app here.
+[http_service]
   internal_port = 8081
-  processes = ["app"]
-  protocol = "tcp"
-  script_checks = []
-  [services.concurrency]
-    hard_limit = 25
-    soft_limit = 20
-    type = "connections"
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
 
-  [[services.ports]]
-    force_https = true
-    handlers = ["http"]
-    port = 80
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
 
-  [[services.ports]]
-    handlers = ["tls", "http"]
-    port = 443
-
-  [[services.tcp_checks]]
-    grace_period = "1s"
-    interval = "15s"
-    restart_limit = 0
-    timeout = "2s"
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

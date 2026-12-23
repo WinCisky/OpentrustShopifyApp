@@ -1,13 +1,16 @@
-<div class="splide splide_content_padding" role="group" aria-label="Splide Basic HTML Example">
+{% comment %} permanent_domain is the myshopify.com address, the one reviews are saved with. {% endcomment %}
+<div
+  class="splide splide_content_padding"
+  role="group"
+  aria-label="Customer reviews"
+  data-opentrust-shop="{{ shop.permanent_domain }}"
+  data-opentrust-editor="{{ request.design_mode }}"
+  style="display: none"
+>
     <div class="splide__track">
-        <ul class="splide__list" id="reviewsList">
-        </ul>
+        <ul class="splide__list"></ul>
     </div>
 </div>
-<script>
-    {% comment %} exposing shop domain {% endcomment %}
-    const shopDomain = "{{ shop.domain }}";
-</script>
 
 <style>
     .splide__slide{
@@ -27,13 +30,9 @@
     }
 </style>
 
-<!-- Better -->
 <script src="{{ 'splide.min.js' | asset_url }}" defer></script>
 {{ 'splide.min.css' | asset_url | stylesheet_tag }}
 
-{% comment %} {{ "shopify-app-logo.png" | asset_url | image_tag }} {% endcomment %}
-
-{% comment %} {% render "app_snippet" %} {% endcomment %}
 {% schema %}
 {
   "name": "Reviews classic",

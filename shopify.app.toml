@@ -1,3 +1,38 @@
-# This file stores configurations for your Shopify app.
+# Production app. Released only with `shopify app deploy`, after approval.
+client_id = "b0247a12648c1d4b28b3d3473c7c9595"
+name = "Opentrust"
+handle = "opentrust-2"
+application_url = "https://opentrust.fly.dev/"
+embedded = true
 
+[access_scopes]
+# Same permission merchants already granted. Adding one would make all of them approve the app again.
 scopes = "read_orders"
+
+[auth]
+redirect_urls = [
+  "https://opentrust.fly.dev/auth/callback",
+  "https://opentrust.fly.dev/auth/shopify/callback",
+  "https://opentrust.fly.dev/api/auth/callback",
+]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "/api/webhooks"
+  topics = ["orders/paid", "app/uninstalled"]
+
+  [[webhooks.subscriptions]]
+  uri = "/api/webhooks"
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+
+[network_access]
+# The reviews block reads published reviews from here.
+allowed_sources = ["https://gjclmptpvaepykpghadl.supabase.co"]
+
+[pos]
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
