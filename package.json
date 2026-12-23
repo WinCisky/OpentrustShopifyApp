@@ -1,21 +1,46 @@
 {
   "name": "opentrust",
-  "version": "1.0.0",
-  "main": "web/index.js",
+  "private": true,
   "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.20.0"
+  },
   "scripts": {
-    "shopify": "shopify",
-    "build": "shopify app build",
     "dev": "shopify app dev",
-    "info": "shopify app info",
-    "scaffold": "shopify app scaffold",
-    "deploy": "shopify app deploy"
+    "dev:db": "node scripts/dev-db.mjs",
+    "build": "react-router build",
+    "check:build": "node scripts/check-build.mjs",
+    "start": "react-router-serve ./build/server/index.js",
+    "typecheck": "react-router typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@shopify/app": "3.6.1",
-    "@shopify/cli": "3.6.1",
-    "@supabase/supabase-js": "^1.35.6",
-    "dotenv": "^16.0.2"
+    "@react-router/node": "7.18.8",
+    "@react-router/serve": "7.18.8",
+    "@shopify/app-bridge-react": "^4.2.4",
+    "@shopify/shopify-app-react-router": "^4.0.8",
+    "isbot": "^5.2.2",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router": "7.18.8"
   },
-  "author": "simo"
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
+    "@react-router/dev": "7.18.8",
+    "@react-router/fs-routes": "7.18.8",
+    "@shopify/polaris-types": "^2.0.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.0.0",
+    "@types/react": "^18.3.25",
+    "@types/react-dom": "^18.3.7",
+    "jsdom": "^31.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vite-tsconfig-paths": "^6.0.4",
+    "vitest": "^5.1.2"
+  }
 }

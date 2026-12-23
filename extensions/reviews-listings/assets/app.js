@@ -1,136 +1,99 @@
-const apiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqY2xtcHRwdmFlcHlrcGdoYWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NTY3OTQ4OTksImV4cCI6MTk3MjM3MDg5OX0.n-WN4gsTP7HgmXjnupOtu-j0fj2hIiACEhy3NagJZt4";
-const anonBearer = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqY2xtcHRwdmFlcHlrcGdoYWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NTY3OTQ4OTksImV4cCI6MTk3MjM3MDg5OX0.n-WN4gsTP7HgmXjnupOtu-j0fj2hIiACEhy3NagJZt4";
-const supabaseUrl = "https://gjclmptpvaepykpghadl.supabase.co";
+(() => {
+  // Public, read-only key: it can only read published reviews.
+  const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqY2xtcHRwdmFlcHlrcGdoYWRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NTY3OTQ4OTksImV4cCI6MTk3MjM3MDg5OX0.n-WN4gsTP7HgmXjnupOtu-j0fj2hIiACEhy3NagJZt4";
+  const API_URL = "https://gjclmptpvaepykpghadl.supabase.co/rest/v1/shop_reviews";
 
-function timeSince(date) {
-    var seconds = Math.floor((new Date() - date) / 1000);
-    var interval = seconds / 31536000;
+  const UNITS = [
+    ["year", 31536000],
+    ["month", 2592000],
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
 
-    if (interval > 1) {
-        return Math.floor(interval) + " years";
+  function timeSince(date) {
+    const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
+    for (const [unit, length] of UNITS) {
+      const count = Math.floor(seconds / length);
+      if (count >= 1) return `${count} ${unit}${count > 1 ? "s" : ""} ago`;
     }
-    interval = seconds / 2592000;
-    if (interval > 1) {
-        if (interval < 2)
-            return "1 month";
-        return Math.floor(interval) + " months";
+    return "just now";
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    // Reviews are written by customers: always text, never HTML.
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function slide(review) {
+    const item = element("li", "splide__slide review");
+    const stars = element("div", "stars");
+    for (let i = 1; i <= 5; i++) stars.append(element("span", i <= review.score ? "active" : "", "★"));
+    item.append(
+      stars,
+      element("div", "content", review.description),
+      element("div", "name", review.name),
+      element("div", "time", timeSince(new Date(review.created_at))),
+    );
+    return item;
+  }
+
+  async function fetchReviews(shop) {
+    const query = new URLSearchParams({
+      shop: `eq.${shop}`,
+      select: "name,description,score,created_at",
+      order: "created_at.desc",
+      limit: "10",
+    });
+    const response = await fetch(`${API_URL}?${query}`, {
+      headers: { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` },
+    });
+    if (!response.ok) throw new Error(`Reviews not available (${response.status})`);
+    return response.json();
+  }
+
+  async function render(block) {
+    if (block.dataset.opentrustReady) return;
+    block.dataset.opentrustReady = "true";
+    const list = block.querySelector(".splide__list");
+    const inEditor = block.dataset.opentrustEditor === "true";
+
+    const reviews = await fetchReviews(block.dataset.opentrustShop).catch((error) => {
+      console.warn("[Opentrust]", error.message);
+      return [];
+    });
+    if (reviews.length) {
+      list.replaceChildren(...reviews.map(slide));
+    } else if (inEditor) {
+      const placeholder = element("li", "splide__slide review");
+      placeholder.append(element("div", "content", "Your reviews will appear here. Customers see nothing until you receive the first one."));
+      list.replaceChildren(placeholder);
+    } else {
+      return; // No reviews: the block stays hidden.
     }
-    interval = seconds / 86400;
-    if (interval > 1) {
-        if (interval < 2)
-            return "1 day";
-        return Math.floor(interval) + " days";
-    }
-    interval = seconds / 3600;
-    if (interval > 1) {
-        if (interval < 2)
-            return "1 hour";
-        return Math.floor(interval) + " hours";
-    }
-    interval = seconds / 60;
-    if (interval > 1) {
-        if (interval < 2)
-            return "1 minute";
-        return Math.floor(interval) + " minutes";
-    }
-    if (interval < 2)
-        return "1 second";
-    return Math.floor(seconds) + " seconds";
-}
 
+    block.style.display = "";
+    const splide = new window.Splide(block, {
+      type: reviews.length > 3 ? "loop" : "slide",
+      focus: "center",
+      arrows: false,
+      drag: "free",
+      snap: true,
+      perPage: 3,
+      gap: 10,
+      breakpoints: { 1040: { perPage: 2 }, 640: { perPage: 1 } },
+    });
+    splide.on("click", (clicked) => splide.go(clicked.index));
+    splide.mount();
+  }
 
-async function loadData() {
-    if (shopDomain) {
-        const response = await fetch(
-            supabaseUrl + `/rest/v1/shop_reviews?shop=eq.${shopDomain}&select=*`,
-            {
-                headers: {
-                    'apikey': apiKey,
-                    'Authorization': anonBearer,
-                    'Range': '0-9'
-                },
-            }
-        )
-        let result = "";
-        const responseData = await response.json();
-        let mockData = [
-            {
-                "score" : 5, 
-                "description" : "Awesome products, reccomended!", 
-                "name" : "Simone",
-                "created_at" : new Date(Date.now() - 10800000) //3h
-            },
-            {
-                "score" : 4, 
-                "description" : "The shipment was really fast, will definitely order again.", 
-                "name" : "Gianni",
-                "created_at" : new Date(Date.now() - (86400000 * 2)) //2d
-            },
-            {
-                "score" : 5, 
-                "description" : "Vestibulum semper iaculis nunc.", 
-                "name" : "Kate",
-                "created_at" : new Date(Date.now() - (86400000 * 3)) //3d
-            },
-        ];
-        let data = responseData.length > 0 ? responseData : mockData;
-        data.forEach(review => {
-            let stars = "";
-            for (let i = 0; i < 5; i++) {
-                stars += `<span${(review.score - 1) >= i ? " class='active'" : ""}>&#9733;</span>`
-            }
-            result += `
-            <li class="splide__slide review" style="border-color: {{ block.settings.accent_color_inactive }}">
-                <div class="stars">
-                    ${stars}
-                </div>
-                <div class="content">
-                    ${review.description}
-                </div>
-                <div class="name">
-                    ${review.name}
-                </div>
-                <div class="time">
-                    ${timeSince(new Date(review.created_at))} ago
-                <div>
-            </li>
-            `;
-        });
-        if(result)
-            document.getElementById("reviewsList").innerHTML = result;
-        return true;
-    }
-    return false;
-}
+  const renderAll = () => document.querySelectorAll("[data-opentrust-shop]").forEach(render);
 
-
-document.addEventListener('DOMContentLoaded', (event) => {
-    loadData()
-        .then((result) => {
-            if (!result)
-                return;
-            var splide = new Splide('.splide', {
-                type: 'loop',
-                focus: 'center',
-                arrows: false,
-                drag: 'free',
-                snap: true,
-                perPage: 3,
-                gap: 10,
-                breakpoints: {
-                    1040: {
-                        perPage: 2,
-                    },
-                    640: {
-                        perPage: 1,
-                    },
-                }
-            });
-
-            splide.on('click', function (slide, e) {
-                splide.go(slide.index);
-            });
-
-            splide.mount();
-        });
-})
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", renderAll);
+  else renderAll();
+  // The theme editor redraws sections without reloading the page.
+  document.addEventListener("shopify:section:load", renderAll);
+})();

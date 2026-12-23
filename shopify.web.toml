@@ -1,0 +1,5 @@
+name = "Opentrust"
+roles = ["frontend", "backend"]
+
+[commands]
+dev = "npm exec react-router dev"
