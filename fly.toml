@@ -9,7 +9,7 @@ kill_timeout = "10s"
   SHOPIFY_API_KEY = "b0247a12648c1d4b28b3d3473c7c9595"
   SCOPES = "read_orders"
   # "off", "on", or one store's address to try the emails only there (see app/mailer.server.ts).
-  EMAILS = "gavilani-dev.myshopify.com"
+  EMAILS = "on"
   # Reached step by step: see WARM_UP in app/models/emails.server.ts.
   EMAIL_DAILY_LIMIT = "1000"
   AWS_REGION = "eu-north-1"

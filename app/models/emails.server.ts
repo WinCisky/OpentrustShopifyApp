@@ -5,11 +5,19 @@ const SITE = "https://opentrust.it";
 const MAX_LATE_DAYS = 14;
 /** Who orders often from the same store is asked only once in this time: repeated requests end up marked as spam. */
 const ONE_EVERY_DAYS = 30;
+/** Older orders are never emailed. The indexes orders_due_idx and orders_person_idx start from the same date. */
+const SINCE = "'2026-11-01 00:00:00+00'";
 /**
- * Mail providers distrust a new sender that starts big. Until this many emails have been sent, at most so many a day:
- * at full speed, one week at 200 and one at 500. Then EMAIL_DAILY_LIMIT applies.
+ * Mail providers distrust a new sender that starts big. Until this many emails have been sent, at most so many a day.
+ * It takes about three weeks, then EMAIL_DAILY_LIMIT applies.
  */
-const WARM_UP = [{ until: 1_400, perDay: 200 }, { until: 4_900, perDay: 500 }];
+const WARM_UP = [
+  { until: 60, perDay: 20 },
+  { until: 210, perDay: 50 },
+  { until: 510, perDay: 100 },
+  { until: 1_500, perDay: 200 },
+  { until: 5_000, perDay: 500 },
+];
 
 export interface Email {
   to: string;
@@ -39,25 +47,41 @@ interface Job {
 /** Same hash the previous email script used, so old unsubscribes still count. */
 const hashOf = (column: string) => `encode(sha256(convert_to(lower(trim(${column})), 'UTF8')), 'hex')`;
 
-/** Books the next email. Even with two copies of the app running, only one gets each order. */
+/** How many emails may leave now: the ones allowed in a day are spread over its 24 hours. */
+export async function allowance(db: Db, maxPerDay: number) {
+  const { rows: [{ hour, day, total }] } = await db.query<{ hour: number; day: number; total: number }>(
+    `select count(*) filter (where sent_at > now() - interval '1 hour')::int as hour, count(*)::int as day,
+       (select count(*)::int from (select 1 from review_emails where sent_at is not null limit ${WARM_UP.at(-1)!.until}) e) as total
+     from review_emails where sent_at > now() - interval '24 hours'`,
+  );
+  const perDay = Math.min(maxPerDay, WARM_UP.find((step) => total < step.until)?.perDay ?? maxPerDay);
+  return Math.max(0, Math.min(perDay - day, Math.ceil(perDay / 24) - hour));
+}
+
+/**
+ * Books the next email. Even with two copies of the app running, only one gets each order.
+ * The latest due order goes first: when not all can be asked, it is better to ask who remembers the order best.
+ */
 async function claimNext(db: Db, onlyShop: string | null): Promise<Job | undefined> {
   const { rows } = await db.query<Job>(
     `with due as (
        select o.id from orders o join stores s on s.shop = o.shop
-       where not o.sent and o.shopify_order_id is not null and o.email is not null
+       where not o.sent and o.email is not null and o.created_at >= ${SINCE}
          and s.uninstalled_at is null
+         -- The old app missed some uninstalls: a store counts only once the new app has received an order from it.
+         and exists (select 1 from orders n where n.shop = o.shop and n.shopify_order_id is not null)
          and case when $1::text is null
            then o.created_at <= now() - make_interval(days => s.review_delay_days)
              and o.created_at > now() - make_interval(days => s.review_delay_days + ${MAX_LATE_DAYS})
              and not exists (select 1 from orders p join review_emails e on e.order_id = p.id
                where p.shop = o.shop and lower(trim(p.email)) = lower(trim(o.email))
-                 and p.shopify_order_id is not null and p.email is not null
+                 and p.email is not null and p.created_at >= ${SINCE}
                  and e.status in ('sending', 'sent') and e.updated_at > now() - interval '${ONE_EVERY_DAYS} days')
            else o.shop = $1 and o.created_at > now() - make_interval(days => ${MAX_LATE_DAYS}) end
          and not exists (select 1 from redacted r where r.email_hash = ${hashOf("o.email")})
          and not exists (select 1 from review_emails e where e.order_id = o.id
            and (e.status <> 'waiting' or e.next_attempt_at > now()))
-       order by o.created_at limit 1
+       order by o.created_at desc limit 1
        for update of o skip locked
      ), claimed as (
        insert into review_emails (order_id) select id from due
@@ -65,7 +89,7 @@ async function claimNext(db: Db, onlyShop: string | null): Promise<Job | undefin
          where review_emails.status = 'waiting'
        returning order_id, token
      )
-     select c.order_id, c.token, o.email, o.name, o.customer_locale as locale, o.shop, o.order_name,
+     select c.order_id, c.token, o.email, o.name, coalesce(o.customer_locale, 'en') as locale, o.shop, o.order_name,
        coalesce(nullif(trim(s.shown_name), ''), nullif(trim(s.name), ''), o.shop) as store, s.shown_email as reply_to
      from claimed c join orders o on o.id = c.order_id join stores s on s.shop = o.shop`,
     [onlyShop],
@@ -76,9 +100,9 @@ async function claimNext(db: Db, onlyShop: string | null): Promise<Job | undefin
 export async function sendDueEmails(
   db: Db,
   send: SendEmail,
-  options: { dailyLimit: number; onlyShop?: string | null; batch?: number; pauseMs?: number },
+  options: { limit: number; onlyShop?: string | null; pauseMs?: number },
 ) {
-  const { dailyLimit, onlyShop = null, batch = 20, pauseMs = 1_100 } = options;
+  const { limit, onlyShop = null, pauseMs = 1_100 } = options;
   const result = { sent: 0, failed: 0, stopped: null as string | null };
 
   // The app stopped halfway through these: they may have left, and nobody should get two.
@@ -86,13 +110,8 @@ export async function sendDueEmails(
     `update review_emails set status = 'failed', error = 'interrupted, not sent again', updated_at = now()
      where status = 'sending' and updated_at < now() - interval '10 minutes'`,
   );
-  const { rows: [{ today, total }] } = await db.query<{ today: number; total: number }>(
-    `select (select count(*)::int from review_emails where sent_at > now() - interval '24 hours') as today,
-       (select count(*)::int from (select 1 from review_emails where sent_at is not null limit ${WARM_UP.at(-1)!.until}) e) as total`,
-  );
-  const limit = Math.min(dailyLimit, WARM_UP.find((step) => total < step.until)?.perDay ?? dailyLimit);
 
-  for (let left = Math.min(batch, limit - today); left > 0; left--) {
+  for (let left = limit; left > 0; left--) {
     const job = await claimNext(db, onlyShop);
     if (!job) break;
 

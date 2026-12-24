@@ -1,6 +1,6 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 import { getDb } from "./db.server";
-import { type Email, EmailRejected, type SendEmail, sendDueEmails } from "./models/emails.server";
+import { allowance, type Email, EmailRejected, type SendEmail, sendDueEmails } from "./models/emails.server";
 
 const FROM = "review@opentrust.it";
 const EVERY_MS = 60_000;
@@ -19,18 +19,19 @@ export function startMailer() {
   }
   started.opentrustMailer = true;
   const send = createSender();
-  const options = {
-    dailyLimit: Number(process.env.EMAIL_DAILY_LIMIT) || 1000,
-    onlyShop: mode === "on" ? null : mode,
-  };
-  console.log(`[email] sending for ${mode === "on" ? "every store" : mode}, up to ${options.dailyLimit} a day`);
+  const onlyShop = mode === "on" ? null : mode;
+  const maxPerDay = Number(process.env.EMAIL_DAILY_LIMIT) || 1000;
+  console.log(`[email] sending for ${onlyShop ?? "every store"}, up to ${maxPerDay} a day`);
 
   let running = false;
   const run = async () => {
     if (running) return;
     running = true;
     try {
-      const { sent, failed, stopped } = await sendDueEmails(getDb(), send, options);
+      const { sent, failed, stopped } = await sendDueEmails(getDb(), send, {
+        limit: onlyShop ? 20 : await allowance(getDb(), maxPerDay),
+        onlyShop,
+      });
       if (sent || failed) console.log(`[email] sent ${sent}, failed ${failed}`);
       if (stopped) console.error(`[email] stopped, will try again: ${stopped}`);
     } catch (error) {
