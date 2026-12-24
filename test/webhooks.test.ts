@@ -97,6 +97,7 @@ describe("install and uninstall", () => {
 
     await db.query("insert into shopify_sessions (id, shop, data) values ('s', $1, '[]')", [SHOP]);
     await send("app/uninstalled", { domain: SHOP }, { at: day(3).toISOString() });
+    await send("app/uninstalled", { domain: SHOP }, { at: new Date(day(3).getTime() + 177).toISOString() }); // sent twice
     expect((await rows("select uninstalled_at from stores"))[0].uninstalled_at).toEqual(day(3));
     expect(await rows("select 1 from shopify_sessions")).toHaveLength(0);
 

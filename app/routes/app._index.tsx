@@ -33,6 +33,7 @@ export default function Home() {
     shown_name: store.shown_name,
     shown_email: store.shown_email,
     shown_shop: store.shown_shop,
+    review_delay_days: String(store.review_delay_days),
   });
   const errors = fetcher.data?.errors;
 
@@ -62,6 +63,14 @@ export default function Home() {
           <s-text-field label="Store name" {...field("shown_name")} />
           <s-email-field label="Store email" {...field("shown_email")} />
           <s-text-field label="Store address" details="For example myshop.com" {...field("shown_shop")} />
+          <s-number-field
+            label="Days to wait before asking for a review"
+            details="Counted from the order, from 3 to 90"
+            min={3}
+            max={90}
+            step={1}
+            {...field("review_delay_days")}
+          />
           <s-button
             variant="primary"
             loading={fetcher.state !== "idle"}

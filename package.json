@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@react-router/node": "7.18.8",
     "@react-router/serve": "7.18.8",
     "@shopify/app-bridge-react": "^4.2.4",
