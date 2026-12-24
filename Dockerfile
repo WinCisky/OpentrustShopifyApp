@@ -6,6 +6,8 @@ COPY . .
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
+# pg_dump for the backups: the same major version as the database, or newer.
+RUN apk add --no-cache postgresql17-client && pg_dump --version
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/package.json ./

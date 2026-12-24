@@ -13,6 +13,8 @@ kill_timeout = "10s"
   # Reached step by step: see WARM_UP in app/models/emails.server.ts.
   EMAIL_DAILY_LIMIT = "1000"
   AWS_REGION = "eu-north-1"
+  # "off" or "on": one copy of the database a day (see app/backup.server.ts).
+  BACKUPS = "on"
 
 # The static outbound IP allowed by Shopify belongs to this region: keep the app here.
 [http_service]
