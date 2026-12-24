@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import type { Db } from "../app/db.server";
 import { canTryAgain, sender } from "../app/mailer.server";
-import { type Email, EmailRejected, findUnsubscribe, sendDueEmails, unsubscribe } from "../app/models/emails.server";
+import { type Email, EmailRejected, allowance, findUnsubscribe, sendDueEmails, unsubscribe } from "../app/models/emails.server";
 import { redactCustomer } from "../app/models/privacy.server";
 import { saveReview } from "../app/models/reviews.server";
 import { recordUninstall } from "../app/models/stores.server";
@@ -23,7 +23,7 @@ beforeEach(async () => {
 
 const send = async (email: Email) => `id-${outbox.push(email)}`;
 const run = (sender = send, options = {}) =>
-  sendDueEmails(db, sender, { dailyLimit: 100, pauseMs: 0, ...options });
+  sendDueEmails(db, sender, { limit: 100, pauseMs: 0, ...options });
 const rows = async (sql: string) => (await db.query(sql)).rows;
 const statuses = async () => (await rows("select status from review_emails order by created_at, order_id")).map((r) => r.status);
 
@@ -73,8 +73,9 @@ describe("who gets an email", () => {
     expect(outbox.map((e) => e.to).sort()).toEqual(["due@example.com", "other-due@example.com"]);
   });
 
-  it("skips the old backlog, late orders, missing emails, unsubscribed, redacted and uninstalled", async () => {
-    await addOrder("backlog@example.com", 8, { old: true });
+  it("skips very old orders, late orders, missing emails, unsubscribed, redacted and uninstalled", async () => {
+    await addOrder("very-old@example.com", 8);
+    await db.query("update orders set created_at = '2026-10-31' where email = 'very-old@example.com'");
     await addOrder("late@example.com", 22);
     await addOrder(null, 8);
     await addOrder(" Gone@Example.com ", 8);
@@ -107,12 +108,20 @@ describe("who gets an email", () => {
     expect(outbox.map((e) => e.to)).toEqual(["me@example.com", "me@example.com"]);
   });
 
-  it("stops at the daily limit", async () => {
-    for (let i = 0; i < 5; i++) await addOrder(`c${i}@example.com`, 8);
-    expect((await run(send, { dailyLimit: 3 })).sent).toBe(3);
-    expect((await run(send, { dailyLimit: 3 })).sent).toBe(0);
-    await admin.exec("update review_emails set sent_at = now() - interval '25 hours'");
-    expect((await run(send, { dailyLimit: 3 })).sent).toBe(2);
+  it("also asks about the orders saved by the old app", async () => {
+    await addOrder("old@example.com", 8, { old: true });
+    await addOrder("old@example.com", 9, { old: true }); // the old app could save an order twice
+    expect((await run()).sent).toBe(0); // the store may have left without the old app noticing
+    await addOrder("new@example.com", 0);
+    expect((await run()).sent).toBe(1);
+    expect(outbox[0].text).toContain("you recently placed an order with Demo & Co.");
+  });
+
+  it("starts from the latest due order when not all can be asked", async () => {
+    for (const days of [20, 8, 12, 2]) await addOrder(`d${days}@example.com`, days);
+    expect((await run(send, { limit: 2 })).sent).toBe(2);
+    expect(outbox.map((e) => e.to)).toEqual(["d8@example.com", "d12@example.com"]);
+    expect((await run(send, { limit: 0 })).sent).toBe(0);
   });
 });
 
@@ -120,20 +129,27 @@ describe("a new sender grows slowly", () => {
   const sentBefore = (n: number, ago: string) => admin.exec(`reset role;
     with o as (insert into orders (shop, email, sent, customer_locale, name) select '${SHOP}', 'x', true, 'en', '' from generate_series(1, ${n}) returning id)
     insert into review_emails (order_id, status, sent_at) select id, 'sent', now() - interval '${ago}' from o; set role opentrust_app;`);
-  const sentToday = async () => (await run(send, { dailyLimit: 1000, batch: 5 })).sent;
 
-  it("sends 200 a day, then 500, then the chosen limit", async () => {
-    for (let i = 0; i < 30; i++) await addOrder(`c${i}@example.com`, 8);
-    await sentBefore(197, "1 hour");
-    expect([await sentToday(), await sentToday()]).toEqual([3, 0]);
-    await sentBefore(1_200, "3 days"); // 1400 in all, 200 of them today
-    expect(await sentToday()).toBe(5);
-    await sentBefore(293, "1 hour");
-    expect([await sentToday(), await sentToday()]).toEqual([2, 0]);
-    await sentBefore(3_300, "3 days"); // 5000 in all, 500 of them today
-    expect(await sentToday()).toBe(5);
-    await sentBefore(492, "1 hour");
-    expect([await sentToday(), await sentToday()]).toEqual([3, 0]);
+  it("spreads each day's emails over the hours", async () => {
+    expect(await allowance(db, 1000)).toBe(1); // 20 a day
+    await sentBefore(1, "10 minutes");
+    expect(await allowance(db, 1000)).toBe(0);
+    await sentBefore(18, "5 hours");
+    expect(await allowance(db, 1000)).toBe(0);
+    await admin.exec("update review_emails set sent_at = sent_at - interval '2 hours'");
+    expect(await allowance(db, 1000)).toBe(1);
+    await sentBefore(1, "5 hours"); // 20 in the last day
+    expect(await allowance(db, 1000)).toBe(0);
+  });
+
+  it("allows more as the total grows, never more than the chosen limit", async () => {
+    const perHour = [];
+    for (const n of [60, 150, 300, 990, 3_500]) {
+      await sentBefore(n, "3 days");
+      perHour.push(await allowance(db, 1000));
+    }
+    expect(perHour).toEqual([3, 5, 9, 21, 42]); // 50, 100, 200, 500 and 1000 a day
+    expect(await allowance(db, 240)).toBe(10);
   });
 });
 
