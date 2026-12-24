@@ -1,17 +1,23 @@
 import { spawn } from "node:child_process";
-import { createReadStream } from "node:fs";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { setPriority, tmpdir } from "node:os";
 import { join } from "node:path";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
 import { getDb } from "./db.server";
+import { archiveOldData, type SaveForGood } from "./models/archives.server";
 import { backUpIfDue, type MakeBackup } from "./models/backups.server";
+import { addBackup, writeArchive } from "./storage.server";
 import supabaseCa from "./supabase-ca.crt?raw";
 
 const EVERY_MS = 15 * 60_000;
-const SECRETS = ["BACKUP_DATABASE_URL", "BACKUP_BUCKET", "BACKUP_AWS_ACCESS_KEY_ID", "BACKUP_AWS_SECRET_ACCESS_KEY"] as const;
+const SECRETS = ["BACKUP_DATABASE_URL", "BACKUP_BUCKET", "ARCHIVE_BUCKET", "BACKUP_AWS_ACCESS_KEY_ID", "BACKUP_AWS_SECRET_ACCESS_KEY"] as const;
 
-/** Saves the whole database to S3 once a day, after 3:00 UTC. S3 deletes each copy after 7 days. */
+/**
+ * Saves the whole database to S3 once a day, after 3:00 UTC. S3 deletes each copy after 7 days.
+ * Right after a good backup, and only then, old data moves to Amazon Glacier: if that fails, it is tried again the next day.
+ */
 export function startBackups() {
   const started = globalThis as { opentrustBackups?: boolean };
   if (process.env.BACKUPS !== "on" || started.opentrustBackups) return;
@@ -29,7 +35,10 @@ export function startBackups() {
     running = true;
     try {
       const made = await backUpIfDue(getDb(), makeBackup);
-      if (made) console.log(`[backup] saved ${made.file}, ${(made.sizeBytes / 1e6).toFixed(1)} MB`);
+      if (made) {
+        console.log(`[backup] saved ${made.file}, ${(made.sizeBytes / 1e6).toFixed(1)} MB`);
+        await archive();
+      }
     } catch (error) {
       console.error("[backup] failed, will try again:", error);
     } finally {
@@ -40,19 +49,41 @@ export function startBackups() {
   setInterval(run, EVERY_MS);
 }
 
-const makeBackup: MakeBackup = async (startedAt) => {
-  const folder = await mkdtemp(join(tmpdir(), "backup-"));
+async function archive() {
   try {
+    for (const { file, lines, deleted, sizeBytes } of await archiveOldData(getDb(), saveForGood))
+      console.log(`[archive] ${file}: ${lines} rows saved, ${(sizeBytes / 1e6).toFixed(1)} MB, ${deleted} removed from the database`);
+  } catch (error) {
+    console.error("[archive] failed, will try again tomorrow:", error);
+  }
+}
+
+const makeBackup: MakeBackup = (startedAt) =>
+  inTemporaryFolder(async (folder) => {
     const path = join(folder, "database.dump");
     await dump(process.env.BACKUP_DATABASE_URL!, path, folder);
-    const { size } = await stat(path);
     const file = `daily/${startedAt.toISOString().slice(0, 19).replaceAll(":", "-")}.dump`;
-    await upload(path, size, file);
-    return { file, sizeBytes: size };
+    return { file, sizeBytes: await addBackup(file, path) };
+  });
+
+const saveForGood: SaveForGood = (file, lines) =>
+  inTemporaryFolder(async (folder) => {
+    const path = join(folder, "archive.jsonl.gz");
+    const withEnds = async function* () {
+      for await (const line of lines) yield `${line}\n`;
+    };
+    await pipeline(withEnds, createGzip(), createWriteStream(path));
+    return { sizeBytes: await writeArchive(file, path) };
+  });
+
+async function inTemporaryFolder<T>(work: (folder: string) => Promise<T>) {
+  const folder = await mkdtemp(join(tmpdir(), "backup-"));
+  try {
+    return await work(folder);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
-};
+}
 
 async function dump(databaseUrl: string, path: string, folder: string) {
   const url = new URL(databaseUrl);
@@ -93,25 +124,4 @@ async function dump(databaseUrl: string, path: string, folder: string) {
     // The app answers Shopify and the merchants first.
     if (child.pid) setPriority(child.pid, 10);
   });
-}
-
-async function upload(path: string, size: number, file: string) {
-  const client = new S3Client({
-    region: process.env.AWS_REGION,
-    // Can only add new files: not read, replace or delete them.
-    credentials: {
-      accessKeyId: process.env.BACKUP_AWS_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.BACKUP_AWS_SECRET_ACCESS_KEY!,
-    },
-  });
-  await client.send(
-    new PutObjectCommand({
-      Bucket: process.env.BACKUP_BUCKET,
-      Key: file,
-      Body: createReadStream(path),
-      ContentLength: size,
-      IfNoneMatch: "*",
-    }),
-    { abortSignal: AbortSignal.timeout(5 * 60_000) },
-  );
 }
