@@ -14,13 +14,15 @@ const wrap = (client: Queryable, tx: Db["tx"]): Db => ({
   tx,
 });
 
-/** Runs every migration on an empty database. `beforeLast` adds data as if it were already in production. */
-export async function createTestDb(beforeLast?: (admin: PGlite) => Promise<unknown>) {
+const REWRITE = "20261224000000_orders_stores_events.sql";
+
+/** Runs every migration on an empty database. `beforeRewrite` adds data as if the old app had saved it. */
+export async function createTestDb(beforeRewrite?: (admin: PGlite) => Promise<unknown>) {
   const admin = new PGlite({ extensions: { uuid_ossp } });
   await admin.exec("create role anon; create role authenticated; create role service_role;");
   const files = readdirSync(MIGRATIONS).filter((file) => file.endsWith(".sql")).sort();
   for (const file of files) {
-    if (file === files.at(-1)) await beforeLast?.(admin);
+    if (file === REWRITE) await beforeRewrite?.(admin);
     await admin.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
   }
   const db: Db = wrap(admin, (fn) =>

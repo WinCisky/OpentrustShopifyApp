@@ -14,7 +14,7 @@ npm run dev:db   # local database, in its own terminal
 npm run dev      # choose the development app, never the production one
 npm test
 npm run typecheck
-npm run build && npm run check:build   # saves the settings on the built app, as the admin does
+npm run build && npm run check:build   # settings, emails, reviews and unsubscribe on the built app
 ```
 
 ## Rules
