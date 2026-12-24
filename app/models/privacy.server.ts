@@ -8,7 +8,7 @@ interface CustomerRequest {
   orders_to_redact?: number[];
 }
 
-/** Removes one customer's personal data and keeps orders and reviews, now anonymous. */
+/** Removes one customer's personal data and keeps orders and reviews, now anonymous. The archive is done by hand: scripts/redact-archive.mjs. */
 export async function redactCustomer(db: Db, shop: string, payload: CustomerRequest) {
   const params = [
     shop,
@@ -30,6 +30,10 @@ export async function redactCustomer(db: Db, shop: string, payload: CustomerRequ
        or lower(e.payload->'customer'->>'email') = $2::text
        or e.payload->'customer'->>'id' = ($3::bigint)::text
        or (e.topic like 'orders/%' and e.payload->>'id' = any($4::bigint[]::text[])))`,
+    params,
+  );
+  await db.query(
+    "insert into archive_redactions (shop, email, customer_id, order_ids) values ($1, $2, $3::bigint, $4::bigint[])",
     params,
   );
   // "sent" keeps the order out of any future mailing.
@@ -57,6 +61,7 @@ export async function redactShop(db: Db, shop: string) {
     [shop],
   );
   await db.query("update webhook_events set payload = null where shop = $1 and payload is not null", [shop]);
+  await db.query("insert into archive_redactions (shop, whole_store) values ($1, true)", [shop]);
   await db.query(
     "update stores set name = null, email = null, shown_name = null, shown_email = null where shop = $1",
     [shop],
