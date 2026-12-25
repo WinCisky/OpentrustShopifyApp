@@ -1,5 +1,6 @@
 import type { Db } from "../db.server";
 import { isUuid } from "./emails.server";
+import { languageOf } from "../texts";
 import { REDACTED_EMAIL } from "./privacy.server";
 
 /** Reviews come within a few months. Older links are refused, and so are orders whose customer was never asked. */
@@ -44,9 +45,9 @@ const SORTS = {
 };
 export type ReviewSort = keyof typeof SORTS;
 
-/** Enough to recognize a customer. The full address must never reach the browser. The public view shop_reviews has the same rule. */
+/** Enough to recognize a customer, or null when the email was removed. The full address must never reach the browser. The public view shop_reviews has the same rule. */
 export function maskEmail(email: string | null) {
-  if (!email || email === REDACTED_EMAIL) return "Removed";
+  if (!email || email === REDACTED_EMAIL) return null;
   const name = [...email.split("@")[0]];
   return `${name.slice(0, name.length > 3 ? 3 : 1).join("")}•••`;
 }
@@ -62,14 +63,16 @@ export async function getReviews(db: Db, shop: string, params: URLSearchParams) 
   );
   const pages = Math.max(1, Math.ceil(totals.total / PER_PAGE));
   const page = Math.min(Math.max(Math.trunc(Number(params.get("page"))) || 1, 1), pages);
-  const { rows } = await db.query<{ id: string; text: string; score: number; date: string; email: string | null; hidden: boolean }>(
-    `select r.order_id as id, r.description as text, r.score, r.hidden_at is not null as hidden, o.email,
-       to_char(r.created_at at time zone 'utc', 'FMDD Mon YYYY') as date
+  const { rows } = await db.query<{ id: string; text: string; score: number; at: Date; email: string | null; hidden: boolean }>(
+    `select r.order_id as id, r.description as text, r.score, r.hidden_at is not null as hidden, o.email, r.created_at as at
      from reviews r join orders o on o.id = r.order_id where o.shop = $1
      order by ${SORTS[sort]} limit ${PER_PAGE} offset $2`,
     [shop, (page - 1) * PER_PAGE],
   );
-  return { ...totals, sort, page, pages, list: rows.map((review) => ({ ...review, email: maskEmail(review.email) })) };
+  // Written here and not in the browser, so that the page is the same in both.
+  const dates = new Intl.DateTimeFormat(languageOf(params) === "it" ? "it" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const list = rows.map(({ at, email, ...review }) => ({ ...review, date: dates.format(at), email: maskEmail(email) }));
+  return { ...totals, sort, page, pages, list };
 }
 
 /** Returns false, and changes nothing, when the store has no such review. */

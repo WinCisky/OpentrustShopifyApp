@@ -70,6 +70,7 @@ export async function getStorePage(db: Db, shop: string) {
   return rows[0] ?? { shown_name: "", shown_email: "", shown_shop: shop, review_delay_days: 7, orders_30d: 0 };
 }
 
+/** `wrong` lists the fields to correct: the page has a message for each one. */
 export function parseSettings(form: FormData) {
   const text = (key: string) => String(form.get(key) ?? "").trim();
   const settings: StoreSettings = {
@@ -78,16 +79,13 @@ export function parseSettings(form: FormData) {
     shown_shop: text("shown_shop").replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase(),
     review_delay_days: /^\d{1,2}$/.test(text("review_delay_days")) ? Number(text("review_delay_days")) : 0,
   };
-  const errors: Partial<Record<keyof StoreSettings, string>> = {};
+  const wrong: (keyof StoreSettings)[] = [];
   if (!settings.shown_name || settings.shown_name.length > 60 || /[<>]/.test(settings.shown_name) || looksLikeLink(settings.shown_name))
-    errors.shown_name = "Enter a name of up to 60 characters, without links, < or >";
-  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(settings.shown_email))
-    errors.shown_email = "Enter a valid email address";
-  if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(settings.shown_shop))
-    errors.shown_shop = "Enter a valid domain, for example myshop.com";
-  if (settings.review_delay_days < 3 || settings.review_delay_days > 90)
-    errors.review_delay_days = "Enter a whole number of days from 3 to 90";
-  return { settings, errors, valid: Object.keys(errors).length === 0 };
+    wrong.push("shown_name");
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(settings.shown_email)) wrong.push("shown_email");
+  if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(settings.shown_shop)) wrong.push("shown_shop");
+  if (settings.review_delay_days < 3 || settings.review_delay_days > 90) wrong.push("review_delay_days");
+  return { settings, wrong };
 }
 
 export async function saveSettings(db: Db, shop: string, settings: StoreSettings) {

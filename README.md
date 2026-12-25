@@ -24,7 +24,8 @@ npm run build && npm run check:build   # settings, emails, reviews, hiding them 
 - Production migrations only add. The app's database user cannot delete orders, stores or reviews, except what it has just archived (see Archive). Of a review it can change only `name` and `hidden_at`.
 - Merchants can hide a review from the app's page and show it again (`reviews.hidden_at`). A hidden review stays in the database and in the average, but not in `shop_reviews`, which is what the theme block and opentrust.it read.
 - Shopify no longer sends customers' names, because the app has no access to that field. `shop_reviews` shows the first letters of the email in their place: the whole address must never leave the server.
-- The theme block takes fonts and colors from the theme. Its texts are in `extensions/reviews-listings/locales/`.
+- The theme block takes fonts and colors from the theme. Its texts are in `extensions/reviews-listings/locales/`: the `.schema.json` files are for the theme editor, the others for the store.
+- The app's page is in English and in Italian: every text is in `app/texts.ts`. Shopify writes the merchant's language in the address, as `locale`.
 - `webhook_events` is a log of incoming webhooks, emptied every month (see Archive). Nothing else in the app reads its `payload`.
 
 ## Backups

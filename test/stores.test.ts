@@ -27,8 +27,8 @@ it("keeps existing data and estimates the install date from the first order", as
 it("saves store settings and shows them again", async () => {
   const { admin, db } = await createTestDb();
   await asApp(admin);
-  const { settings, valid } = parseSettings(form({ shown_name: " My Shop ", shown_email: "hi@shop.com", shown_shop: "https://Shop.com/it", review_delay_days: "14" }));
-  expect(valid).toBe(true);
+  const { settings, wrong } = parseSettings(form({ shown_name: " My Shop ", shown_email: "hi@shop.com", shown_shop: "https://Shop.com/it", review_delay_days: "14" }));
+  expect(wrong).toEqual([]);
   expect((await getStorePage(db, SHOP)).review_delay_days).toBe(7);
   await saveSettings(db, SHOP, settings);
   expect(await getStorePage(db, SHOP)).toEqual({
@@ -37,15 +37,15 @@ it("saves store settings and shows them again", async () => {
 });
 
 it("refuses settings that would break emails or pages", () => {
-  const { errors } = parseSettings(form({ shown_name: "<b>x</b>", shown_email: "nope", shown_shop: "java script", review_delay_days: "2" }));
-  expect(Object.keys(errors)).toEqual(["shown_name", "shown_email", "shown_shop", "review_delay_days"]);
-  const refused = (shown_name: string) => Boolean(parseSettings(form({ shown_name })).errors.shown_name);
+  const { wrong } = parseSettings(form({ shown_name: "<b>x</b>", shown_email: "nope", shown_shop: "java script", review_delay_days: "2" }));
+  expect(wrong).toEqual(["shown_name", "shown_email", "shown_shop", "review_delay_days"]);
+  const refused = (shown_name: string) => parseSettings(form({ shown_name })).wrong.includes("shown_name");
   expect(["Win at https://evil.com", "www.evil.com", "evil.com/prize", "x".repeat(61), ""].every(refused)).toBe(true);
   expect(["Caffè & Tè 24.it", "Tom/Jerry", "O'Neil \"Best\" Shop"].some(refused)).toBe(false);
 });
 
 it("accepts a wait from 3 to 90 days, also in the database", async () => {
-  const accepted = (days: string) => !parseSettings(form({ review_delay_days: days })).errors.review_delay_days;
+  const accepted = (days: string) => !parseSettings(form({ review_delay_days: days })).wrong.includes("review_delay_days");
   expect(["3", "90"].every(accepted)).toBe(true);
   expect(["2", "91", "", "7.5", "-7", "abc"].some(accepted)).toBe(false);
   const { admin } = await createTestDb();

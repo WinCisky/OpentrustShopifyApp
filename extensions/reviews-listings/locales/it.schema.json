@@ -1,0 +1,9 @@
+{
+  "reviews": {
+    "name": "Recensioni dei clienti",
+    "colors": "Caratteri e colori sono quelli del tuo tema. Scegli un colore solo se vuoi cambiarlo.",
+    "stars": "Stelle",
+    "border": "Bordo dei riquadri",
+    "arrows": "Frecce"
+  }
+}
