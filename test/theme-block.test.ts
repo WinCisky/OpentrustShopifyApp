@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
+import { TEXTS } from "../app/texts";
 
 const EXTENSION = new URL("../extensions/reviews-listings/", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, EXTENSION), "utf8");
@@ -69,9 +70,27 @@ it("shows a placeholder in the theme editor", async () => {
   expect(text(".opentrust-list")).toBe("Nothing yet");
 });
 
+const locales = readdirSync(new URL("locales/", EXTENSION));
+
+it("has every setting of the theme editor in English and in Italian", () => {
+  const block = read("blocks/classic.liquid");
+  const schema = block.slice(block.indexOf("{% schema %}"));
+  const used = [...schema.matchAll(/"t:reviews\.(\w+)"/g)].map(([, key]) => key).sort();
+  expect(schema.match(/"(name|label|content)"/g)).toHaveLength(used.length);
+  const files = locales.filter((name) => name.endsWith(".schema.json"));
+  expect(files.sort()).toEqual(["en.default.schema.json", "it.schema.json"]);
+  for (const file of files) expect(Object.keys(JSON.parse(read(`locales/${file}`)).reviews).sort(), file).toEqual(used);
+  // The app's page tells the merchant which block to look for, and the editor's sidebar has room for 25 characters.
+  for (const [language, file] of [["en", files[0]], ["it", files[1]]] as const) {
+    const { name } = JSON.parse(read(`locales/${file}`)).reviews;
+    expect(TEXTS[language].themeHelp).toContain(`"${name}"`);
+    expect(name.length).toBeLessThan(25);
+  }
+});
+
 it("has every text in every language", () => {
   const used = [...read("blocks/classic.liquid").matchAll(/'reviews\.(\w+)' \| t/g)].map(([, key]) => key).sort();
-  for (const file of readdirSync(new URL("locales/", EXTENSION))) {
+  for (const file of locales.filter((name) => !name.endsWith(".schema.json"))) {
     const texts: Record<string, string> = JSON.parse(read(`locales/${file}`)).reviews;
     expect(Object.keys(texts).sort(), file).toEqual(used);
     expect(texts.score, file).toContain("{n}");

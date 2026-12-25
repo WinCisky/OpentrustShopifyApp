@@ -53,6 +53,13 @@ describe("the list", () => {
     expect(await open("page=3", "unknown.myshopify.com")).toEqual(empty);
   });
 
+  it("writes the date in the language of the merchant", async () => {
+    await addReview("text", { day: 24 });
+    const date = async (locale: string) => (await open(`locale=${locale}`)).list[0].date;
+    expect([await date("it"), await date("it-IT"), await date("en-US"), await date("fr"), await date("")])
+      .toEqual(["24 dic 2026", "24 dic 2026", "24 Dec 2026", "24 Dec 2026", "24 Dec 2026"]);
+  });
+
   it("shows the average with one decimal", async () => {
     for (const score of [5, 4, 4]) await addReview("text", { score });
     expect((await open()).average).toBe("4.3");
@@ -94,7 +101,7 @@ describe("the customer's email", () => {
   it("is cut to its first characters", () => {
     expect(["anna@example.com", "anna.rossi@example.com", "ann@example.com", "an@example.com", "a@example.com"].map(maskEmail))
       .toEqual(["ann•••", "ann•••", "a•••", "a•••", "a•••"]);
-    expect([null, "", "redacted@opentrust.it"].map(maskEmail)).toEqual(["Removed", "Removed", "Removed"]);
+    expect([null, "", "redacted@opentrust.it"].map(maskEmail)).toEqual([null, null, null]);
   });
 
   it("takes the place of the missing name in public, with the same rule", async () => {
@@ -104,7 +111,7 @@ describe("the customer's email", () => {
     await addReview("text", { email: "luca@example.com", day: 20 }); // from when Shopify sent the names
     await admin.exec("update reviews set name = 'Luca' where name <> ''; set role anon");
     const names = (await rows("select name from shop_reviews order by created_at")).map((review) => review.name);
-    expect(names).toEqual([...emails.map(maskEmail).map((name) => (name === "Removed" ? "Anonymous" : name)), "Luca"]);
+    expect(names).toEqual([...emails.map(maskEmail).map((name) => name ?? "Anonymous"), "Luca"]);
     expect(JSON.stringify(await rows("select * from shop_reviews"))).not.toMatch(/example|@/);
   });
 
@@ -113,7 +120,7 @@ describe("the customer's email", () => {
     await addReview("text", { email: null });
     const page = JSON.stringify(await open());
     expect(page).toContain("ann•••");
-    expect(page).toContain("Removed");
+    expect(page).toContain('"email":null');
     expect(page).not.toMatch(/anna|rossi|example\.com|@/);
   });
 });
@@ -164,7 +171,7 @@ describe("hide and show", () => {
   it("stays hidden when the customer is removed for privacy", async () => {
     await setReviewHidden(db, SHOP, await addReview("rude"), true);
     await redactCustomer(db, SHOP, { customer: { id: 77, email: "anna@example.com" } });
-    expect((await open()).list).toMatchObject([{ text: "rude", email: "Removed", hidden: true }]);
+    expect((await open()).list).toMatchObject([{ text: "rude", email: null, hidden: true }]);
     expect(await publicTexts()).toEqual([]);
   });
 
