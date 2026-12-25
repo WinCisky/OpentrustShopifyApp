@@ -1,9 +1,11 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { readBody } from "../body.server";
 import { getDb } from "../db.server";
 import { saveReview } from "../models/reviews.server";
 
 const SITES = ["https://opentrust.it", "https://www.opentrust.it"];
-const MAX_BYTES = 20_000;
+/** A review of 2000 characters, the most allowed, takes 6 KB at worst. */
+const MAX_BYTES = 10_000;
 
 function reply(request: Request, status: number, message?: string) {
   const origin = request.headers.get("origin") ?? "";
@@ -26,11 +28,11 @@ export const loader = ({ request }: LoaderFunctionArgs) =>
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   if (request.method !== "POST") return reply(request, 405, "Use POST.");
   try {
-    const body = await request.text();
-    if (body.length > MAX_BYTES) return reply(request, 413, "The review is too long.");
+    const body = await readBody(request, MAX_BYTES);
+    if (!body) return reply(request, 413, "The review is too long.");
     let review: unknown;
     try {
-      review = JSON.parse(body);
+      review = JSON.parse(body.toString("utf8"));
     } catch {
       return reply(request, 400, "Invalid request.");
     }

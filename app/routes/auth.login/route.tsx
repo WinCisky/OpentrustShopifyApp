@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, useActionData, useLoaderData } from "react-router";
 
+import { readBody } from "../../body.server";
 import { login } from "../../shopify.server";
 import { loginErrorMessage } from "./error.server";
 
@@ -12,7 +13,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const errors = loginErrorMessage(await login(request));
+  const body = await readBody(request, 1_000);
+  if (!body) throw new Response("Too large", { status: 413 });
+  const { url, method, headers } = request;
+  const errors = loginErrorMessage(await login(new Request(url, { method, headers, body: new Uint8Array(body) })));
 
   return {
     errors,

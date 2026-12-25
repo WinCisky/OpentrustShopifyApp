@@ -1,4 +1,5 @@
 import type { Db } from "../db.server";
+import { looksLikeLink } from "./emails.server";
 
 export interface StoreSettings {
   shown_name: string;
@@ -80,8 +81,8 @@ export function parseSettings(form: FormData) {
     review_delay_days: /^\d{1,2}$/.test(text("review_delay_days")) ? Number(text("review_delay_days")) : 0,
   };
   const errors: Partial<Record<keyof StoreSettings, string>> = {};
-  if (!settings.shown_name || settings.shown_name.length > 100 || /[<>]/.test(settings.shown_name))
-    errors.shown_name = "Enter a name of up to 100 characters, without < or >";
+  if (!settings.shown_name || settings.shown_name.length > 60 || /[<>]/.test(settings.shown_name) || looksLikeLink(settings.shown_name))
+    errors.shown_name = "Enter a name of up to 60 characters, without links, < or >";
   if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(settings.shown_email))
     errors.shown_email = "Enter a valid email address";
   if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(settings.shown_shop))

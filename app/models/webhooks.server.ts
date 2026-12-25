@@ -28,6 +28,18 @@ export function parseWebhook(headers: Headers, body: Buffer, secret: string): We
   const shop = headers.get("x-shopify-shop-domain");
   if (!id || !topic || !shop) return null;
 
+  let payload;
+  try {
+    payload = JSON.parse(body.toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  if (signedShop(topic, payload, shop) !== shop) {
+    console.error(`[webhook] refused: signed, but the ${topic} message is not about ${shop}`);
+    return null;
+  }
+
   const triggeredAt = new Date(headers.get("x-shopify-triggered-at") ?? Date.now());
   return {
     id,
@@ -35,8 +47,18 @@ export function parseWebhook(headers: Headers, body: Buffer, secret: string): We
     shop,
     apiVersion: headers.get("x-shopify-api-version"),
     triggeredAt: Number.isNaN(triggeredAt.getTime()) ? new Date() : triggeredAt,
-    payload: JSON.parse(body.toString("utf8")),
+    payload,
   };
+}
+
+/**
+ * The signature covers the body, not the headers. What can close a store or erase its data must name the store
+ * in the body too, so that a signed message can never be reused against another store or as another topic.
+ */
+function signedShop(topic: string, payload: Record<string, unknown>, shop: string) {
+  if (topic === "app/uninstalled") return payload.myshopify_domain;
+  if (["customers/data_request", "customers/redact", "shop/redact"].includes(topic)) return payload.shop_domain;
+  return shop;
 }
 
 /** Throws when something could not be saved: the 500 that follows makes Shopify try again. */

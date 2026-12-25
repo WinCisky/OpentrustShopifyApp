@@ -31,6 +31,33 @@ describe("signature", () => {
     process.env.SHOPIFY_API_SECRET = "";
     expect((await send("orders/paid", order(), { secret: "" })).status).toBe(401);
   });
+
+  it("refuses a signed message used against another store, or as another topic", async () => {
+    await recordInstall(db, SHOP, { name: "Demo" });
+    const other = "other.myshopify.com";
+    for (const [topic, payload] of [
+      ["app/uninstalled", { myshopify_domain: other }],
+      ["shop/redact", { shop_domain: other }],
+      ["customers/redact", { shop_domain: other, customer: { email: "anna@example.com" } }],
+      ["shop/redact", order()],
+      ["app/uninstalled", order()],
+      ["shop/redact", { myshopify_domain: SHOP }],
+      ["shop/redact", ["&shop=demo"]],
+      ["orders/paid", null],
+      ["orders/paid", "text"],
+    ] as const) expect((await send(topic, payload)).status, topic).toBe(401);
+    expect(await rows("select 1 from webhook_events")).toHaveLength(0);
+    expect(await rows("select name from stores where uninstalled_at is null")).toEqual([{ name: "Demo" }]);
+  });
+
+  it("refuses a huge message without reading all of it, also when its size is not declared", async () => {
+    let sent = 0;
+    const endless = new ReadableStream({ pull: (stream) => { sent++; stream.enqueue(new Uint8Array(1_000_000)); } });
+    const post = (init: RequestInit) => action({ request: new Request("https://app.test/api/webhooks", { method: "POST", ...init }) } as never) as Promise<Response>;
+    expect((await post({ body: endless, duplex: "half" } as RequestInit)).status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect((await post({ body: "x", headers: { "content-length": "9000000" } })).status).toBe(413);
+  });
 });
 
 describe("orders/paid", () => {
@@ -96,8 +123,8 @@ describe("install and uninstall", () => {
     });
 
     await db.query("insert into shopify_sessions (id, shop, data) values ('s', $1, '[]')", [SHOP]);
-    await send("app/uninstalled", { domain: SHOP }, { at: day(3).toISOString() });
-    await send("app/uninstalled", { domain: SHOP }, { at: new Date(day(3).getTime() + 177).toISOString() }); // sent twice
+    await send("app/uninstalled", { myshopify_domain: SHOP }, { at: day(3).toISOString() });
+    await send("app/uninstalled", { myshopify_domain: SHOP }, { at: new Date(day(3).getTime() + 177).toISOString() }); // sent twice
     expect((await rows("select uninstalled_at from stores"))[0].uninstalled_at).toEqual(day(3));
     expect(await rows("select 1 from shopify_sessions")).toHaveLength(0);
 
@@ -111,7 +138,7 @@ describe("install and uninstall", () => {
   it("ignores an uninstall that arrives after a reinstall", async () => {
     await recordInstall(db, SHOP, {}, day(4));
     await db.query("insert into shopify_sessions (id, shop, data) values ('s', $1, '[]')", [SHOP]);
-    await send("app/uninstalled", {}, { at: day(3).toISOString() });
+    await send("app/uninstalled", { myshopify_domain: SHOP }, { at: day(3).toISOString() });
     expect((await rows("select uninstalled_at from stores"))[0].uninstalled_at).toBeNull();
     expect(await rows("select 1 from shopify_sessions")).toHaveLength(1);
   });
@@ -125,7 +152,7 @@ describe("privacy", () => {
   });
 
   it("anonymizes only the customer who asked, payloads included", async () => {
-    const payload = { customer: { id: 77, email: "ANNA@example.com" }, orders_to_redact: [5001] };
+    const payload = { shop_domain: SHOP, customer: { id: 77, email: "ANNA@example.com" }, orders_to_redact: [5001] };
     expect((await send("customers/redact", payload)).status).toBe(200);
     expect(await rows("select email, name, sent from orders order by shopify_order_id")).toEqual([
       { email: "redacted@opentrust.it", name: "", sent: true },
@@ -139,7 +166,7 @@ describe("privacy", () => {
 
   it("anonymizes a whole store and keeps its rows and dates", async () => {
     await recordInstall(db, SHOP, { name: "Demo", email: "owner@demo.com" }, new Date("2026-01-01"));
-    await send("app/uninstalled", {}, { at: "2026-02-01T00:00:00Z" });
+    await send("app/uninstalled", { myshopify_domain: SHOP }, { at: "2026-02-01T00:00:00Z" });
     expect((await send("shop/redact", { shop_domain: SHOP })).status).toBe(200);
     expect(await rows("select 1 from orders where email <> 'redacted@opentrust.it'")).toHaveLength(0);
     expect(await rows("select 1 from orders")).toHaveLength(2);
@@ -150,7 +177,7 @@ describe("privacy", () => {
   });
 
   it("keeps data requests to be answered by hand", async () => {
-    await send("customers/data_request", { customer: { id: 77, email: "anna@example.com" } });
+    await send("customers/data_request", { shop_domain: SHOP, customer: { id: 77, email: "anna@example.com" } });
     expect(await rows("select outcome from webhook_events where topic = 'customers/data_request'")).toEqual([
       { outcome: "to answer by hand" },
     ]);
@@ -171,9 +198,18 @@ describe("permissions", () => {
     await admin.exec("set role anon");
     expect(await rows("select shop, name, score from shop_reviews")).toEqual([{ shop: SHOP, name: "Anna", score: 5 }]);
     expect(await rows("select shop from shop_names")).toHaveLength(1);
-    for (const relation of ["user_reviews", "order_names", "order_items", "webhook_events", "shopify_sessions", "store_events", "store_status"])
+    for (const relation of ["reviews", "orders", "stores", "user_reviews", "order_names", "order_items", "webhook_events", "shopify_sessions", "store_events", "store_status"])
       await expect(db.query(`select * from ${relation}`)).rejects.toThrow(/permission denied/);
-    expect(await rows("select * from orders")).toHaveLength(0);
     await expect(db.query("delete from shop_names")).rejects.toThrow(/permission denied/);
+  });
+
+  it("leaves nothing to Supabase's general key, and keeps new tables closed", async () => {
+    await admin.exec("reset role; create table later (id int); create sequence later_seq");
+    const { rows: open } = await admin.query(
+      `select r, relname from pg_class, unnest(array['anon', 'authenticated', 'service_role']) r
+       where relnamespace = 'public'::regnamespace and (relkind in ('r', 'v') and has_table_privilege(r, oid, 'select, insert, update, delete')
+         or relkind = 'S' and has_sequence_privilege(r, oid, 'usage')) order by 1, 2`,
+    );
+    expect(open).toEqual(["anon", "authenticated"].flatMap((r) => ["shop_names", "shop_reviews"].map((relname) => ({ r, relname }))));
   });
 });
