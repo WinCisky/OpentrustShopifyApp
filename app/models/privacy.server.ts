@@ -1,6 +1,6 @@
 import type { Db } from "../db.server";
 
-const REDACTED_EMAIL = "redacted@opentrust.it";
+export const REDACTED_EMAIL = "redacted@opentrust.it";
 const REDACTED_NAME = "Anonymous";
 
 interface CustomerRequest {

@@ -1,39 +1,180 @@
-.splide_content_padding {
-    padding: 3.5rem;
+/* Sizes are in em and colors come from currentColor, so that the block looks like the theme around it.
+   Every name starts with opentrust-: nothing here can change the rest of the store. */
+.opentrust-reviews {
+  --opentrust-soft: color-mix(in srgb, currentColor 80%, transparent);
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2em 1em;
+  container-type: inline-size;
+  line-height: 1.5;
+  text-align: start;
 }
 
-.splide__slide.review {
-    border-radius: 0.5rem;
-    border: 2px solid;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    cursor: pointer;
-    min-height: 200px;
+.opentrust-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  min-height: 2.5em;
+  margin-bottom: 1em;
 }
 
-.splide__slide .content {
-    flex: 1;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    display: block;
-    display: -webkit-box;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    -webkit-line-clamp: 8;
+.opentrust-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
 }
 
-.splide__slide .name {
-    display: flex;
-    /* justify-content: flex-end; */
-    font-weight: 500;
+.opentrust-average {
+  font-size: 1.5em;
+  font-weight: 600;
 }
 
-.splide__slide .time {
-    font-size: small;
+.opentrust-count,
+.opentrust-time {
+  color: var(--opentrust-soft);
+  font-size: 0.875em;
 }
 
-.splide__slide .stars {
-    font-size: large;
-    color: #f5f5f5;
+.opentrust-stars {
+  color: var(--opentrust-stars, currentColor);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.opentrust-star {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  fill: currentColor;
+  vertical-align: -0.14em;
+}
+
+.opentrust-average .opentrust-stars {
+  margin-inline-end: 0.15em;
+}
+
+.opentrust-empty-star {
+  opacity: 0.25;
+}
+
+.opentrust-arrows {
+  display: flex;
+  gap: 0.5em;
+}
+
+.opentrust-arrow {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 2.5em;
+  height: 2.5em;
+  border: 1px solid rgb(128 128 128 / 35%);
+  border: 1px solid var(--opentrust-border, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: 50%;
+  color: var(--opentrust-arrows, currentColor);
+  cursor: pointer;
+}
+
+.opentrust-arrow svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.opentrust-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.opentrust-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 86%;
+  gap: 1em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.opentrust-list::-webkit-scrollbar {
+  display: none;
+}
+
+.opentrust-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6em;
+  min-width: 0;
+  margin: 0;
+  padding: 1.25em;
+  border: 1px solid rgb(128 128 128 / 35%);
+  border: 1px solid var(--opentrust-border, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: 0.5em;
+  scroll-snap-align: start;
+}
+
+.opentrust-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.opentrust-open .opentrust-text {
+  -webkit-line-clamp: none;
+}
+
+.opentrust-more {
+  all: unset;
+  font-size: 0.875em;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.opentrust-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6em;
+  margin-top: auto;
+}
+
+.opentrust-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.opentrust-arrow:focus-visible,
+.opentrust-more:focus-visible,
+.opentrust-list:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@container (min-width: 560px) {
+  .opentrust-list {
+    grid-auto-columns: calc((100% - 1em) / 2);
+  }
+}
+
+@container (min-width: 900px) {
+  .opentrust-list {
+    grid-auto-columns: calc((100% - 2em) / 3);
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "reviews": {
+    "title": "Recensioni dei clienti",
+    "review": "recensione",
+    "reviews": "recensioni",
+    "score": "{n} su 5",
+    "more": "Leggi tutto",
+    "less": "Mostra meno",
+    "previous": "Recensioni precedenti",
+    "next": "Recensioni successive",
+    "empty": "Qui compariranno le tue recensioni. Finché non ricevi la prima, i clienti non vedono nulla."
+  }
+}

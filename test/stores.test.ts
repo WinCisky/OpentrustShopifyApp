@@ -32,7 +32,7 @@ it("saves store settings and shows them again", async () => {
   expect((await getStorePage(db, SHOP)).review_delay_days).toBe(7);
   await saveSettings(db, SHOP, settings);
   expect(await getStorePage(db, SHOP)).toEqual({
-    shown_name: "My Shop", shown_email: "hi@shop.com", shown_shop: "shop.com", review_delay_days: 14, orders_30d: 0, reviews: 0,
+    shown_name: "My Shop", shown_email: "hi@shop.com", shown_shop: "shop.com", review_delay_days: 14, orders_30d: 0,
   });
 });
 

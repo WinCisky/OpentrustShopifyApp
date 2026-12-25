@@ -4,7 +4,7 @@ import { getDb } from "../db.server";
 import { handleWebhook, parseWebhook } from "../models/webhooks.server";
 
 /** The largest order received so far is under 40 KB: this leaves room for orders with hundreds of products. */
-const MAX_BYTES = 1_000_000;
+const MAX_BYTES = 3_000_000;
 
 export const loader = () => new Response("Method not allowed", { status: 405 });
 

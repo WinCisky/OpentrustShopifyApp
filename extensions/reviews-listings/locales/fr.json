@@ -1,0 +1,13 @@
+{
+  "reviews": {
+    "title": "Avis des clients",
+    "review": "avis",
+    "reviews": "avis",
+    "score": "{n} sur 5",
+    "more": "Lire la suite",
+    "less": "Réduire",
+    "previous": "Avis précédents",
+    "next": "Avis suivants",
+    "empty": "Vos avis apparaîtront ici. Les clients ne voient rien tant que vous n'avez pas reçu le premier."
+  }
+}
