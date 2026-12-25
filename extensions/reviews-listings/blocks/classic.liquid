@@ -1,37 +1,45 @@
+{%- liquid
+  # Colors saved by the first version of this block, when nobody had chosen them: the theme's colors are used instead.
+  assign old_defaults = '#2196f3,#e1e3e4,#f5f5f5' | split: ','
+  assign stars = block.settings.accent_color_active_border | append: '' | strip | downcase
+  assign border = block.settings.accent_color_inactive | append: '' | strip | downcase
+  assign arrows = block.settings.accent_color_active_dots | append: '' | strip | downcase
+-%}
 {% comment %} permanent_domain is the myshopify.com address, the one reviews are saved with. {% endcomment %}
 <div
-  class="splide splide_content_padding"
-  role="group"
-  aria-label="Customer reviews"
+  class="opentrust-reviews"
+  role="region"
+  aria-label="{{ 'reviews.title' | t }}"
   data-opentrust-shop="{{ shop.permanent_domain }}"
   data-opentrust-editor="{{ request.design_mode }}"
-  style="display: none"
+  data-language="{{ request.locale.iso_code }}"
+  data-review="{{ 'reviews.review' | t }}"
+  data-reviews="{{ 'reviews.reviews' | t }}"
+  data-score="{{ 'reviews.score' | t }}"
+  data-more="{{ 'reviews.more' | t }}"
+  data-less="{{ 'reviews.less' | t }}"
+  data-empty="{{ 'reviews.empty' | t }}"
+  style="
+    display: none;
+    {% if stars != blank and stars != old_defaults[0] %}--opentrust-stars: {{ stars }};{% endif %}
+    {% if border != blank and border != old_defaults[1] %}--opentrust-border: {{ border }};{% endif %}
+    {% if arrows != blank and arrows != old_defaults[2] %}--opentrust-arrows: {{ arrows }};{% endif %}
+  "
+  {{ block.shopify_attributes }}
 >
-    <div class="splide__track">
-        <ul class="splide__list"></ul>
+  <div class="opentrust-header">
+    <div class="opentrust-summary"></div>
+    <div class="opentrust-arrows">
+      <button type="button" class="opentrust-arrow" data-direction="-1" aria-label="{{ 'reviews.previous' | t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <button type="button" class="opentrust-arrow" data-direction="1" aria-label="{{ 'reviews.next' | t }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
     </div>
+  </div>
+  <ul class="opentrust-list" tabindex="0"></ul>
 </div>
-
-<style>
-    .splide__slide{
-        border-color: {{ block.settings.accent_color_inactive }} !important;
-    }
-
-    .splide__slide.is-active{
-        border-color: {{ block.settings.accent_color_active_border }} !important;
-    }
-    
-    .splide__pagination__page.is-active{
-        background: {{ block.settings.accent_color_active_dots }} !important;
-    }
-
-    .splide__slide .stars .active {
-        color: {{ block.settings.accent_color_active_border }} !important;
-    }
-</style>
-
-<script src="{{ 'splide.min.js' | asset_url }}" defer></script>
-{{ 'splide.min.css' | asset_url | stylesheet_tag }}
 
 {% schema %}
 {
@@ -41,22 +49,23 @@
   "javascript": "app.js",
   "settings": [
     {
-      "label": "Accent Color Active Dots",
-      "id": "accent_color_active_dots",
+      "type": "paragraph",
+      "content": "Fonts and colors come from your theme. Choose a color only to change it."
+    },
+    {
       "type": "color",
-      "default": "#F5F5F5"
+      "id": "accent_color_active_border",
+      "label": "Stars"
     },
     {
-        "label": "Accent Color Active Border",
-        "id": "accent_color_active_border",
-        "type": "color",
-        "default": "#2196F3 "
-    },
-    {
-      "label": "Accent Color Inactive",
+      "type": "color",
       "id": "accent_color_inactive",
+      "label": "Card border"
+    },
+    {
       "type": "color",
-      "default": "#E1E3E4"
+      "id": "accent_color_active_dots",
+      "label": "Arrows"
     }
   ]
 }

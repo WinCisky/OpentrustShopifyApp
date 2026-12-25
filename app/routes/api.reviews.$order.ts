@@ -4,8 +4,7 @@ import { getDb } from "../db.server";
 import { saveReview } from "../models/reviews.server";
 
 const SITES = ["https://opentrust.it", "https://www.opentrust.it"];
-/** A review of 2000 characters, the most allowed, takes 6 KB at worst. */
-const MAX_BYTES = 10_000;
+const MAX_BYTES = 20_000;
 
 function reply(request: Request, status: number, message?: string) {
   const origin = request.headers.get("origin") ?? "";

@@ -1,0 +1,13 @@
+{
+  "reviews": {
+    "title": "Customer reviews",
+    "review": "review",
+    "reviews": "reviews",
+    "score": "{n} out of 5",
+    "more": "Read more",
+    "less": "Read less",
+    "previous": "Previous reviews",
+    "next": "Next reviews",
+    "empty": "Your reviews will appear here. Customers see nothing until you receive the first one."
+  }
+}

@@ -57,19 +57,17 @@ function addEvent(db: Db, shop: string, event: "installed" | "uninstalled", at: 
 }
 
 export async function getStorePage(db: Db, shop: string) {
-  const { rows } = await db.query<StoreSettings & { orders_30d: number; reviews: number }>(
+  const { rows } = await db.query<StoreSettings & { orders_30d: number }>(
     `select coalesce(shown_name, name, '') as shown_name,
        coalesce(shown_email, email, '') as shown_email,
        coalesce(shown_shop, shop) as shown_shop,
        review_delay_days,
        (select count(*)::int from orders o
-         where o.shop = s.shop and o.created_at > now() - interval '30 days') as orders_30d,
-       (select count(*)::int from reviews r join orders o on o.id = r.order_id
-         where o.shop = s.shop) as reviews
+         where o.shop = s.shop and o.created_at > now() - interval '30 days') as orders_30d
      from stores s where shop = $1`,
     [shop],
   );
-  return rows[0] ?? { shown_name: "", shown_email: "", shown_shop: shop, review_delay_days: 7, orders_30d: 0, reviews: 0 };
+  return rows[0] ?? { shown_name: "", shown_email: "", shown_shop: shop, review_delay_days: 7, orders_30d: 0 };
 }
 
 export function parseSettings(form: FormData) {

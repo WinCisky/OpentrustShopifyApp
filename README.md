@@ -14,14 +14,17 @@ npm run dev:db   # local database, in its own terminal
 npm run dev      # choose the development app, never the production one
 npm test
 npm run typecheck
-npm run build && npm run check:build   # settings, emails, reviews and unsubscribe on the built app
+npm run build && npm run check:build   # settings, emails, reviews, hiding them and unsubscribe on the built app
 ```
 
 ## Rules
 
 - The only Shopify permission is `read_orders`. Adding one makes every merchant approve the app again.
 - The app must run in `fra`: Shopify only accepts requests from the static IP allocated there.
-- Production migrations only add. The app's database user cannot delete orders, stores or reviews, except what it has just archived (see Archive).
+- Production migrations only add. The app's database user cannot delete orders, stores or reviews, except what it has just archived (see Archive). Of a review it can change only `name` and `hidden_at`.
+- Merchants can hide a review from the app's page and show it again (`reviews.hidden_at`). A hidden review stays in the database and in the average, but not in `shop_reviews`, which is what the theme block and opentrust.it read.
+- Shopify no longer sends customers' names, because the app has no access to that field. `shop_reviews` shows the first letters of the email in their place: the whole address must never leave the server.
+- The theme block takes fonts and colors from the theme. Its texts are in `extensions/reviews-listings/locales/`.
 - `webhook_events` is a log of incoming webhooks, emptied every month (see Archive). Nothing else in the app reads its `payload`.
 
 ## Backups
@@ -32,7 +35,7 @@ The app's key can only add copies, and read back the archive: for anything else,
 
 1. Set `EMAILS = "off"` and release: emails sent after the copy was made would be sent again.
 2. `aws s3 ls s3://<bucket>/daily/`, then `aws s3 cp s3://<bucket>/daily/<file> copy.dump`
-3. `scripts/restore-backup.sh copy.dump "<address of the new database>"`. Do not use `pg_restore` alone: a new Supabase project would make the customers' data public. At the end it lists what the public can read: only `reviews`, `shop_names` and `shop_reviews`.
+3. `scripts/restore-backup.sh copy.dump "<address of the new database>"`. Do not use `pg_restore` alone: a new Supabase project would make the customers' data public. At the end it lists what the public can read: only `shop_names` and `shop_reviews`.
 4. Give `opentrust_app` and `opentrust_backup` a new password, and put the new addresses in the Fly secrets `DATABASE_URL` and `BACKUP_DATABASE_URL`.
 5. Put the new project's address and public key in the site and in the theme block.
 

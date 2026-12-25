@@ -13,7 +13,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const body = await readBody(request, 1_000);
+  const body = await readBody(request, 10_000);
   if (!body) throw new Response("Too large", { status: 413 });
   const { url, method, headers } = request;
   const errors = loginErrorMessage(await login(new Request(url, { method, headers, body: new Uint8Array(body) })));
