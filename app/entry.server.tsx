@@ -37,6 +37,7 @@ export default async function handleRequest(
           const stream = createReadableStreamFromReadable(body);
 
           responseHeaders.set("Content-Type", "text/html");
+          responseHeaders.set("X-Content-Type-Options", "nosniff");
           resolve(
             new Response(stream, {
               headers: responseHeaders,

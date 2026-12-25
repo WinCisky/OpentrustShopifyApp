@@ -100,6 +100,25 @@ describe("who gets an email", () => {
     expect((await run()).sent).toBe(1);
   });
 
+  it("ignores test orders: a free test store must not make us write to any address", async () => {
+    const id = await addOrder("victim@example.com", 8);
+    await db.query("update orders set is_test = true where id = $1", [id]);
+    expect((await run()).sent).toBe(0);
+    expect((await run(send, { onlyShop: SHOP })).sent).toBe(1); // our own trials still work
+  });
+
+  it("never puts a link written in place of a name in an email", async () => {
+    const names = ["Claim your prize: https://evil.com", "www.evil.com", "evil.com/prize", "x".repeat(61)];
+    for (const [i, name] of names.entries()) {
+      await db.query("update stores set shown_name = $1 where shop = $2", [name, SHOP]);
+      await addOrder(`person${i}@example.com`, 8, { name });
+      await run();
+      const { subject, fromName, text, html } = outbox[i];
+      expect(`${subject} ${fromName} ${text} ${html}`).not.toMatch(/evil|xxx/);
+      expect(fromName).toBe(`${SHOP} via Opentrust`);
+    }
+  });
+
   it("in a trial writes only to that store, without waiting", async () => {
     await addOrder("me@example.com", 0);
     await addOrder("me@example.com", 0);
@@ -251,7 +270,9 @@ describe("unsubscribe and reviews", () => {
   it("saves one review per order and explains what is wrong", async () => {
     const id = await addOrder("anna@example.com", 8, { name: "Anna" });
     const status = async (order: string, body: unknown) => (await saveReview(db, order, body)).status;
-    const good = { description: " Great <b>shop</b> ", score: 4, name: "" };
+    const good = { description: " Great <b>shop</b>\u202e\u0000 ", score: 4, name: "" };
+    expect(await status(id, good)).toBe(404); // the customer was not asked yet
+    await run();
     expect(await status(id, { ...good, description: "  " })).toBe(400);
     expect(await status(id, { ...good, description: "x".repeat(2001) })).toBe(400);
     for (const score of [0, 6, 4.5, "abc", null]) expect(await status(id, { ...good, score })).toBe(400);
@@ -261,6 +282,15 @@ describe("unsubscribe and reviews", () => {
     expect(await status(id, good)).toBe(201);
     expect(await status(id, good)).toBe(409);
     expect(await rows("select name, description, score from reviews")).toEqual([{ name: "Anna", description: "Great <b>shop</b>", score: 4 }]);
+  });
+
+  it("accepts reviews from old emails, but not on very old orders", async () => {
+    const id = await addOrder("anna@example.com", 170);
+    const late = await addOrder("anna@example.com", 190);
+    await db.query("update orders set sent = true");
+    const review = { description: "Ok", score: 5 };
+    expect((await saveReview(db, late, review)).status).toBe(404);
+    expect((await saveReview(db, id, review)).status).toBe(201);
   });
 
   it("keeps unsubscribe links and hashes away from the public key", async () => {

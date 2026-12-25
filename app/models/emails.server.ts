@@ -71,7 +71,8 @@ async function claimNext(db: Db, onlyShop: string | null): Promise<Job | undefin
          -- The old app missed some uninstalls: a store counts only once the new app has received an order from it.
          and exists (select 1 from orders n where n.shop = o.shop and n.shopify_order_id is not null)
          and case when $1::text is null
-           then o.created_at <= now() - make_interval(days => s.review_delay_days)
+           then o.is_test is not true
+             and o.created_at <= now() - make_interval(days => s.review_delay_days)
              and o.created_at > now() - make_interval(days => s.review_delay_days + ${MAX_LATE_DAYS})
              and not exists (select 1 from orders p join review_emails e on e.order_id = p.id
                where p.shop = o.shop and lower(trim(p.email)) = lower(trim(o.email))
@@ -178,6 +179,13 @@ const TEXTS = {
   },
 };
 
+/** Names are written by stores and customers: a link in a name would become a link in an email sent from our address. */
+export const looksLikeLink = (name: string) => /https?:|www\.|\/\/|@|\.[a-z]{2,}\//i.test(name);
+const safeName = (name: string, otherwise: string) => {
+  const line = name.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  return line.length > 60 || looksLikeLink(line) ? otherwise : line;
+};
+
 /** Saved by the old app without checks: a wrong address would make every email of the store fail. */
 const VALID_ADDRESS = /^[\x21-\x7e]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 /** Spam filters distrust an email from one domain that asks to reply to a free mailbox. */
@@ -186,9 +194,10 @@ const FREE_MAILBOX = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|ic
 export function buildEmail(job: Job): Email {
   const lang = job.locale.startsWith("it") ? "it" : "en";
   const t = TEXTS[lang];
-  const store = job.store.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  const store = safeName(job.store, job.shop);
+  const name = safeName(job.name, "");
   const order = /^[\w#.-]{1,20}$/.test(job.order_name ?? "") ? ` (${job.order_name})` : "";
-  const hello = `${t.hello}${job.name ? ` ${job.name.trim()}` : ""},`;
+  const hello = `${t.hello}${name && ` ${name}`},`;
   const reviewUrl = `${SITE}/review/${encodeURIComponent(job.shop)}/${job.order_id}?lang=${lang}`;
   // The site passes this address on to the app: every link stays on the domain that sends the email.
   const unsubscribeUrl = `${SITE}/unsubscribe/${job.token}`;
